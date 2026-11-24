@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cockpit-arch:audit-event:1.0.0",
+  "title": "审计事件",
+  "description": "每次可能产生副作用的调用记一条。只记参数摘要与白名单字段，不落原始敏感数据；本地按哈希链串联，定期上传云端副本。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "occurredAt",
+    "monotonicMs",
+    "actor",
+    "traceId",
+    "capability",
+    "confirmLevel",
+    "decision",
+    "result",
+    "degraded",
+    "idempotentHit",
+    "prevHash",
+    "hash"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "pattern": "^evt_[0-9a-f]{16,32}$" },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "墙上时间，ISO 8601 带时区"
+    },
+    "monotonicMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "开机单调时钟，防止改系统时间掩盖顺序"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appId", "callerType", "deviceId"],
+      "properties": {
+        "userId": { "type": ["string", "null"], "maxLength": 64 },
+        "role": { "type": ["string", "null"], "maxLength": 32 },
+        "appId": { "type": "string", "maxLength": 128 },
+        "callerType": {
+          "enum": ["system_app", "third_party_app", "cloud_service", "user_direct"]
+        },
+        "deviceId": { "type": "string", "minLength": 8, "maxLength": 64 }
+      }
+    },
+    "sessionId": { "type": "string", "maxLength": 64 },
+    "traceId": {
+      "type": "string",
+      "pattern": "^tr_[0-9a-f]{16,32}$",
+      "description": "贯穿一次用户意图的追踪 ID，跨端云与多次重试保持同一个值"
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"
+    },
+    "paramsDigest": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "与确认令牌相同的 JCS（RFC 8785）规范化摘要，替代原始参数；无参数或纯只读调用可为 null"
+    },
+    "paramSummary": {
+      "type": "object",
+      "description": "白名单字段的脱敏摘要，如金额、目的地城市、时段；不同能力字段不同",
+      "additionalProperties": true
+    },
+    "confirmLevel": { "enum": ["R0", "R1", "R2", "R3"] },
+    "confirmTokenId": {
+      "type": ["string", "null"],
+      "pattern": "^ct_[0-9a-f]{16,32}$",
+      "description": "R2/R3 必填，用于令牌单次使用的取证"
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effect", "reasonCode", "ruleId"],
+      "properties": {
+        "effect": { "enum": ["allow", "deny", "require_confirm"] },
+        "reasonCode": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "ruleId": {
+          "type": ["string", "null"],
+          "pattern": "^pr_[a-z0-9_]{3,32}$",
+          "description": "命中的规则；NO_RULE_MATCHED 默认拒绝时为 null，不虚构规则"
+        },
+        "ruleVersion": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "命中规则的版本，默认拒绝时为 null"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "reasonCode": { "const": "NO_RULE_MATCHED" } },
+            "required": ["reasonCode"]
+          },
+          "then": {
+            "properties": {
+              "ruleId": { "type": "null" },
+              "ruleVersion": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "elapsedMs"],
+      "properties": {
+        "code": { "type": "integer" },
+        "verified": { "type": ["boolean", "null"] },
+        "elapsedMs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "degraded": {
+      "type": "boolean",
+      "description": "本次调用是否走了降级路径（端侧降级回答、服务分级降级或切备用通道）"
+    },
+    "idempotentHit": {
+      "type": "boolean",
+      "description": "是否命中幂等去重：重复请求复用了首次结果，没有产生第二次副作用"
+    },
+    "vehicleState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gear": { "enum": ["P", "R", "N", "D"] },
+        "speedKph": { "type": "number", "minimum": 0, "maximum": 250 }
+      }
+    },
+    "prevHash": {
+      "type": "string",
+      "pattern": "^(sha256:[0-9a-f]{64}|genesis)$",
+      "description": "上一条事件的 hash；首条为 genesis"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "本条内容加 prevHash 的 SHA-256，断链即可发现删改"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "confirmLevel": { "enum": ["R2", "R3"] },
+          "decision": {
+            "properties": { "effect": { "enum": ["allow", "require_confirm"] } },
+            "required": ["effect"]
+          }
+        },
+        "required": ["confirmLevel", "decision"]
+      },
+      "then": {
+        "properties": { "confirmTokenId": { "type": "string" } }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "eventId": "evt_5c1d2e3f4a5b6c7d",
+      "occurredAt": "2026-12-03T18:41:20+08:00",
+      "monotonicMs": 86421357,
+      "actor": {
+        "userId": "user_example_01",
+        "role": "owner",
+        "appId": "com.example.agent",
+        "callerType": "system_app",
+        "deviceId": "dev_example_0001"
+      },
+      "sessionId": "sess_example_01",
+      "traceId": "tr_5c1d2e3f4a5b6c7d",
+      "capability": "vehicle.window.open",
+      "paramsDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "paramSummary": { "zone": "front_right", "positionPercent": 50 },
+      "confirmLevel": "R1",
+      "confirmTokenId": null,
+      "decision": {
+        "effect": "allow",
+        "reasonCode": "OK",
+        "ruleId": "pr_window_default_allow",
+        "ruleVersion": 1
+      },
+      "result": { "code": 0, "verified": true, "elapsedMs": 412 },
+      "degraded": false,
+      "idempotentHit": false,
+      "vehicleState": { "gear": "P", "speedKph": 0 },
+      "prevHash": "genesis",
+      "hash": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+    },
+    {
+      "eventId": "evt_9a8b7c6d5e4f3a2b",
+      "occurredAt": "2026-12-03T18:45:00+08:00",
+      "monotonicMs": 86421600,
+      "actor": {
+        "userId": null,
+        "role": null,
+        "appId": "com.example.agent",
+        "callerType": "system_app",
+        "deviceId": "dev_example_0001"
+      },
+      "traceId": "tr_9a8b7c6d5e4f3a2b",
+      "capability": "charging.reserve_slot",
+      "paramsDigest": null,
+      "confirmLevel": "R2",
+      "confirmTokenId": null,
+      "decision": {
+        "effect": "deny",
+        "reasonCode": "NO_RULE_MATCHED",
+        "ruleId": null,
+        "ruleVersion": null
+      },
+      "result": { "code": 2002, "elapsedMs": 3 },
+      "degraded": false,
+      "idempotentHit": false,
+      "prevHash": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  ]
+}

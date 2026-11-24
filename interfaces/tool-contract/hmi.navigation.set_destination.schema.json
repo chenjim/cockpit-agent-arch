@@ -1,0 +1,128 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "hmi.navigation.set_destination",
+  "version": "1.0.0",
+  "category": "hmi-native",
+  "description": "在车机导航中设置目的地并规划路线，返回路线标识、距离与预计到达时间。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["requestId", "destination", "confirmToken"],
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "端侧生成的幂等键，重试必须复用同一个值"
+      },
+      "destination": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "latitude", "longitude"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+          "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+          "poiId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "可选，导航侧 POI 标识，优先于坐标"
+          }
+        }
+      },
+      "routePreference": {
+        "type": "string",
+        "enum": ["fastest", "avoid_highway", "avoid_toll"],
+        "default": "fastest"
+      },
+      "confirmToken": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 512,
+        "description": "云端签发，绑定目的地与偏好的参数摘要；过期或不匹配返回 2003"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["routeId", "distanceMeters", "durationSeconds", "eta"],
+    "properties": {
+      "routeId": { "type": "string", "maxLength": 64 },
+      "distanceMeters": { "type": "integer", "minimum": 0 },
+      "durationSeconds": { "type": "integer", "minimum": 0 },
+      "eta": {
+        "type": "string",
+        "format": "date-time",
+        "description": "预计到达时间，ISO 8601 带时区"
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R2",
+    "drivingLock": "allow",
+    "timeoutMs": 8000,
+    "idempotent": true,
+    "requiredPermissions": ["hmi.navigation.write"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "路线规划超时，结果未知",
+      "retryable": true,
+      "clientAction": "按 routeId 查单，不重复规划"
+    },
+    {
+      "code": 2001,
+      "name": "INVALID_ARGUMENT",
+      "layer": "INVALID_INPUT",
+      "message": "目的地坐标或偏好不合法",
+      "retryable": false,
+      "clientAction": "修正参数或追问用户"
+    },
+    {
+      "code": 2003,
+      "name": "CONFIRM_TOKEN_INVALID",
+      "layer": "INVALID_INPUT",
+      "message": "确认令牌缺失、过期或与参数不匹配",
+      "retryable": false,
+      "clientAction": "重新向用户确认后换新令牌"
+    },
+    {
+      "code": 3002,
+      "name": "CAPABILITY_NOT_READY",
+      "layer": "UNAVAILABLE",
+      "message": "导航服务未启动或未授权",
+      "retryable": false,
+      "clientAction": "提示导航不可用，降级为仅播报目的地"
+    },
+    {
+      "code": 4001,
+      "name": "CONFIG_MISSING",
+      "layer": "FATAL",
+      "message": "导航配置缺失或地图数据未就绪",
+      "retryable": false,
+      "clientAction": "终止并上报"
+    }
+  ],
+  "examples": {
+    "input": {
+      "requestId": "9a2b7c31-5d4e-4f6a-8b9c-2d3e4f5a6b7c",
+      "destination": {
+        "name": "示例科技园 A 座",
+        "latitude": 31.2304,
+        "longitude": 121.4737,
+        "poiId": "poi_example_001"
+      },
+      "routePreference": "fastest",
+      "confirmToken": "ct_example_7d2a9f"
+    },
+    "output": {
+      "routeId": "route_example_001",
+      "distanceMeters": 8420,
+      "durationSeconds": 1080,
+      "eta": "2026-12-03T18:42:00+08:00"
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cockpit-arch:charging-session:1.0.0",
+  "title": "充电交易会话",
+  "description": "跨端交易的状态载体。状态只能由编排层按迁移表推进，模型只能查询；history 按 eventSeq 只增不改，乱序事件按 seq 丢弃。迁移规则见 state-machine.md。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sessionId",
+    "requestId",
+    "stationId",
+    "connectorId",
+    "status",
+    "eventSeq",
+    "history",
+    "updatedAt"
+  ],
+  "properties": {
+    "sessionId": { "type": "string", "pattern": "^cs_[0-9a-f]{16,32}$" },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "预约请求的幂等键，查单与对账都以它为索引"
+    },
+    "reservationId": {
+      "type": ["string", "null"],
+      "pattern": "^rsv_[a-z0-9]{8,24}$"
+    },
+    "paymentRequestId": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "支付环节的独立幂等键，与预约 requestId 分开，避免确认一次扣两次"
+    },
+    "stationId": { "type": "string", "pattern": "^stn_[a-z0-9]{6,12}$" },
+    "connectorId": { "type": "string", "pattern": "^[a-z0-9]{2,8}$" },
+    "status": {
+      "enum": [
+        "CREATED",
+        "SUBMIT_PENDING",
+        "RESERVED",
+        "CHARGING",
+        "CHARGE_DONE",
+        "PAY_PENDING",
+        "PAID",
+        "CLOSED",
+        "FAILED",
+        "RECONCILING"
+      ],
+      "description": "SUBMIT_PENDING 与 PAY_PENDING 是正式的“结果未知”状态，不是过渡动画"
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "已接受的最大事件序号；小于等于它的事件一律丢弃并计数"
+    },
+    "history": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/transition" }
+    },
+    "chargeKwh": { "type": ["number", "null"], "minimum": 0 },
+    "amount": {
+      "oneOf": [{ "$ref": "#/$defs/money" }, { "type": "null" }]
+    },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency", "minorUnit"],
+      "properties": {
+        "amount": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "minorUnit": { "type": "integer", "minimum": 0, "maximum": 3 }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "status", "at"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "status": {
+          "enum": [
+            "CREATED",
+            "SUBMIT_PENDING",
+            "RESERVED",
+            "CHARGING",
+            "CHARGE_DONE",
+            "PAY_PENDING",
+            "PAID",
+            "CLOSED",
+            "FAILED",
+            "RECONCILING"
+          ]
+        },
+        "at": { "type": "string", "format": "date-time" },
+        "reasonCode": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "detail": { "type": "string", "maxLength": 120 }
+      }
+    }
+  },
+  "examples": [
+    {
+      "sessionId": "cs_5f1c2a9e3b4d4e5f",
+      "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+      "reservationId": "rsv_example001",
+      "stationId": "stn_example01",
+      "connectorId": "a2",
+      "status": "CHARGING",
+      "eventSeq": 3,
+      "history": [
+        { "seq": 1, "status": "CREATED", "at": "2026-12-09T10:12:00+08:00", "reasonCode": "OK" },
+        { "seq": 2, "status": "RESERVED", "at": "2026-12-09T10:12:02+08:00", "reasonCode": "OK" },
+        {
+          "seq": 3,
+          "status": "CHARGING",
+          "at": "2026-12-09T11:00:05+08:00",
+          "reasonCode": "PLUGGED_IN"
+        }
+      ],
+      "chargeKwh": 12.4,
+      "amount": null,
+      "updatedAt": "2026-12-09T11:00:05+08:00"
+    }
+  ]
+}

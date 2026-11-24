@@ -1,0 +1,162 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "charging.reserve_slot",
+  "version": "1.0.0",
+  "category": "third-party",
+  "description": "向充电服务商预约指定充电桩的时间段，返回预约标识、保留截止时间与预估费用。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["requestId", "stationId", "connectorId", "startTime", "durationMinutes", "confirmToken"],
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "端侧生成的幂等键，重试必须复用同一个值"
+      },
+      "stationId": {
+        "type": "string",
+        "pattern": "^stn_[a-z0-9]{6,12}$",
+        "description": "服务商充电站标识"
+      },
+      "connectorId": {
+        "type": "string",
+        "pattern": "^[a-z0-9]{2,8}$",
+        "description": "站内充电枪标识"
+      },
+      "startTime": {
+        "type": "string",
+        "format": "date-time",
+        "description": "预约开始时间，ISO 8601 带时区；精度到 5 分钟"
+      },
+      "durationMinutes": {
+        "type": "integer",
+        "minimum": 15,
+        "maximum": 240,
+        "multipleOf": 5,
+        "description": "预约时长，分钟"
+      },
+      "confirmToken": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 512,
+        "description": "云端签发，绑定站点、枪、时段与时长摘要；不匹配返回 2003"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["reservationId", "status", "expiresAt", "price"],
+    "properties": {
+      "reservationId": { "type": "string", "pattern": "^rsv_[a-z0-9]{8,24}$" },
+      "status": { "enum": ["confirmed", "waitlisted"] },
+      "expiresAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "未到站时预约的保留截止时间"
+      },
+      "price": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["amount", "currency", "minorUnit"],
+        "description": "预估费用，最小货币单位整数，禁止浮点",
+        "properties": {
+          "amount": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "minorUnit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "CNY 为 2（分），JPY 为 0，KWD 为 3"
+          }
+        }
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R2",
+    "drivingLock": "allow",
+    "timeoutMs": 10000,
+    "idempotent": true,
+    "requiredPermissions": ["charging.reserve"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "预约请求超时，结果未知",
+      "retryable": true,
+      "clientAction": "按 requestId 或 reservationId 查单，不重复预约"
+    },
+    {
+      "code": 1002,
+      "name": "BUSY",
+      "layer": "RETRYABLE",
+      "message": "服务商限流或排队已满",
+      "retryable": true,
+      "clientAction": "指数退避重试，最多 2 次"
+    },
+    {
+      "code": 2001,
+      "name": "INVALID_ARGUMENT",
+      "layer": "INVALID_INPUT",
+      "message": "时段、时长或枪标识不合法",
+      "retryable": false,
+      "clientAction": "修正参数或追问用户"
+    },
+    {
+      "code": 2003,
+      "name": "CONFIRM_TOKEN_INVALID",
+      "layer": "INVALID_INPUT",
+      "message": "确认令牌缺失、过期或与参数不匹配",
+      "retryable": false,
+      "clientAction": "重新向用户确认后换新令牌"
+    },
+    {
+      "code": 3002,
+      "name": "CAPABILITY_NOT_READY",
+      "layer": "UNAVAILABLE",
+      "message": "该站点暂不可预约或枪已离线",
+      "retryable": false,
+      "clientAction": "提示换站点或换时段"
+    },
+    {
+      "code": 3004,
+      "name": "CLOUD_UNREACHABLE",
+      "layer": "UNAVAILABLE",
+      "message": "云端不可达，请求未提交",
+      "retryable": true,
+      "clientAction": "入本地队列，联网后补发；期间明确告知未预约成功"
+    },
+    {
+      "code": 4002,
+      "name": "EXECUTION_FAILED",
+      "layer": "FATAL",
+      "message": "服务商返回不可恢复错误",
+      "retryable": false,
+      "clientAction": "终止并上报，不播报成功"
+    }
+  ],
+  "examples": {
+    "input": {
+      "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+      "stationId": "stn_example01",
+      "connectorId": "a2",
+      "startTime": "2026-12-03T19:00:00+08:00",
+      "durationMinutes": 40,
+      "confirmToken": "ct_example_3c81bd"
+    },
+    "output": {
+      "reservationId": "rsv_example001",
+      "status": "confirmed",
+      "expiresAt": "2026-12-03T18:50:00+08:00",
+      "price": {
+        "amount": 4800,
+        "currency": "CNY",
+        "minorUnit": 2
+      }
+    }
+  }
+}

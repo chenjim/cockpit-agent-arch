@@ -1,0 +1,69 @@
+{
+  "scenario": "充电预约：云端超时未知，查单后成功",
+  "steps": [
+    {
+      "kind": "cloud-request",
+      "envelope": {
+        "envelopeVersion": "1.0",
+        "messageId": "msg_5f1c2a9e3b4d4e5f",
+        "sessionId": "sess_example_01",
+        "deviceId": "dev_example_0001",
+        "traceId": "tr_7a2b7c315d4e4f6a",
+        "issuedAt": "2026-12-09T10:12:00+08:00",
+        "deadlineMs": 10000,
+        "capability": "charging.reserve_slot",
+        "toolVersion": "1.0.0",
+        "params": {
+          "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+          "stationId": "stn_example01",
+          "connectorId": "a2",
+          "startTime": "2026-12-09T11:00:00+08:00",
+          "durationMinutes": 40,
+          "confirmToken": "ct_example_3c81bd"
+        },
+        "clientState": "degraded"
+      }
+    },
+    {
+      "kind": "cloud-response",
+      "envelope": {
+        "envelopeVersion": "1.0",
+        "messageId": "msg_9d4e5f6a7b8c9d0e",
+        "replyTo": "msg_5f1c2a9e3b4d4e5f",
+        "sessionId": "sess_example_01",
+        "traceId": "tr_7a2b7c315d4e4f6a",
+        "status": "UNKNOWN",
+        "code": 1001,
+        "result": null,
+        "error": {
+          "code": 1001,
+          "name": "TIMEOUT_UNKNOWN",
+          "layer": "RETRYABLE",
+          "retryable": true,
+          "retryAfterMs": null,
+          "message": "上游未在预算内返回结果",
+          "clientAction": "按 nextCheckAfterMs 查单，确认前不重发"
+        },
+        "serverTime": "2026-12-09T10:12:10+08:00",
+        "nextCheckAfterMs": 3000
+      }
+    },
+    {
+      "kind": "cloud-query",
+      "request": {
+        "method": "GET",
+        "path": "/v1/operations/b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+        "headers": {
+          "If-None-Match": null
+        }
+      },
+      "response": {
+        "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+        "status": "SUCCEEDED",
+        "code": 0,
+        "resultDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "updatedAt": "2026-12-09T10:12:20+08:00"
+      }
+    }
+  ]
+}

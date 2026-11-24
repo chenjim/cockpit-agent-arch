@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "permissions": {
+    "vehicle.control.window": {
+      "grant": "signature",
+      "owner": "vehicle",
+      "description": "写入车窗开度，经 VCS 校验信号白名单与行车锁"
+    },
+    "vehicle.control.lock": {
+      "grant": "signature",
+      "owner": "vehicle",
+      "description": "车门上锁与解锁，解锁属于 R3"
+    },
+    "vehicle.control.climate": {
+      "grant": "signature",
+      "owner": "vehicle",
+      "description": "空调开关、温度与风量"
+    },
+    "vehicle.signal.read": {
+      "grant": "signature",
+      "owner": "vehicle",
+      "description": "订阅或快照读取车辆信号"
+    },
+    "hmi.navigation.write": {
+      "grant": "user",
+      "owner": "hmi",
+      "description": "设置导航目的地与路线偏好"
+    },
+    "hmi.media.control": {
+      "grant": "user",
+      "owner": "hmi",
+      "description": "播放控制、切歌与音量"
+    },
+    "charging.reserve": {
+      "grant": "service",
+      "owner": "third_party",
+      "description": "向充电服务商预约时段，可能产生占位费用"
+    },
+    "payment.pay": {
+      "grant": "service",
+      "owner": "third_party",
+      "description": "发起支付，属于 R3，必须绑定金额与收款方"
+    },
+    "info.weather.read": {
+      "grant": "service",
+      "owner": "cloud",
+      "description": "读取云端天气与限行等只读信息"
+    }
+  }
+}

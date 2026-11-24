@@ -1,0 +1,114 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "vehicle.window.open",
+  "version": "1.0.0",
+  "category": "vehicle-control",
+  "description": "调整指定车窗的开度，经车控服务写入 ECU 并回读确认实际位置。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["requestId", "zone", "positionPercent"],
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "端侧生成的幂等键，重试必须复用同一个值"
+      },
+      "zone": {
+        "type": "string",
+        "enum": ["front_left", "front_right", "rear_left", "rear_right"],
+        "description": "车窗位置"
+      },
+      "positionPercent": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100,
+        "description": "目标开度，0 为全关，100 为全开"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["verified", "actualPositionPercent", "elapsedMs"],
+    "properties": {
+      "verified": {
+        "const": true,
+        "description": "出参只描述成功结构，此处恒为 true；未确认生效走 1001/4002 错误通道，不返回 verified=false"
+      },
+      "actualPositionPercent": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100,
+        "description": "回读到的实际开度"
+      },
+      "elapsedMs": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "从提交到回调的耗时"
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R1",
+    "drivingLock": "conditional",
+    "drivingLockRule": "行驶中主驾窗开度上限 30%，其余车窗不限制；超限返回 3001",
+    "timeoutMs": 3000,
+    "idempotent": true,
+    "requiredPermissions": ["vehicle.control.window"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "等待超时，请求可能已生效",
+      "retryable": true,
+      "clientAction": "回读或查单，确认后再决定是否重试，不直接重发"
+    },
+    {
+      "code": 2001,
+      "name": "INVALID_ARGUMENT",
+      "layer": "INVALID_INPUT",
+      "message": "开度或车窗位置不合法",
+      "retryable": false,
+      "clientAction": "修正参数或追问用户"
+    },
+    {
+      "code": 2002,
+      "name": "NOT_ALLOWED",
+      "layer": "INVALID_INPUT",
+      "message": "该车窗不在可写白名单",
+      "retryable": false,
+      "clientAction": "告知不支持"
+    },
+    {
+      "code": 3001,
+      "name": "VEHICLE_STATE_DENIED",
+      "layer": "UNAVAILABLE",
+      "message": "当前车辆状态不允许该开度",
+      "retryable": false,
+      "clientAction": "说明行车锁限制，给出允许的开度范围"
+    },
+    {
+      "code": 4002,
+      "name": "EXECUTION_FAILED",
+      "layer": "FATAL",
+      "message": "写入被拒或回读不一致",
+      "retryable": false,
+      "clientAction": "终止并上报，不播报成功"
+    }
+  ],
+  "examples": {
+    "input": {
+      "requestId": "6f1c2a9e-3b4d-4e5f-8a7b-1c2d3e4f5a6b",
+      "zone": "front_right",
+      "positionPercent": 50
+    },
+    "output": {
+      "verified": true,
+      "actualPositionPercent": 48,
+      "elapsedMs": 412
+    }
+  }
+}

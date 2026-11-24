@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cockpit-arch:end-cloud-envelope:1.0.0",
+  "title": "端云消息信封",
+  "description": "端云之间的统一消息封装。请求与响应共用版本号与追踪字段；业务参数放 params，成功结果放 result，失败只走 error。信封只管传输与追踪，不重复定义工具业务字段。",
+  "$defs": {
+    "envelopeVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "主.次版本。主版本不兼容才升，次版本只允许新增可选字段"
+    },
+    "request": {
+      "title": "请求信封",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelopeVersion",
+        "messageId",
+        "sessionId",
+        "deviceId",
+        "traceId",
+        "issuedAt",
+        "deadlineMs",
+        "capability",
+        "toolVersion",
+        "params"
+      ],
+      "properties": {
+        "envelopeVersion": { "$ref": "#/$defs/envelopeVersion" },
+        "messageId": {
+          "type": "string",
+          "pattern": "^msg_[0-9a-f]{16,32}$",
+          "description": "本条消息唯一标识，重发时必须换新值"
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^sess_[A-Za-z0-9_]{6,40}$"
+        },
+        "deviceId": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "traceId": {
+          "type": "string",
+          "pattern": "^tr_[0-9a-f]{16,32}$",
+          "description": "贯穿一次用户意图，跨端云、跨多次重试保持同一个值"
+        },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "deadlineMs": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 60000,
+          "description": "端侧允许的端到端等待上限。服务端无法在此预算内给出确定结果时，返回 status=UNKNOWN 而不是继续等"
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$",
+          "description": "与工具契约 name 一致"
+        },
+        "toolVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "description": "端侧持有的工具契约版本，网关据此做多版本路由；缺省按最新版本"
+        },
+        "params": {
+          "type": "object",
+          "description": "工具业务参数，结构以该 capability 的工具契约为准；requestId 与 confirmToken 放在这里，不提升到信封"
+        },
+        "clientState": {
+          "type": ["string", "null"],
+          "enum": ["online", "degraded", "offline", null],
+          "description": "端侧网络状态提示，仅用于网关观测，不参与鉴权"
+        }
+      },
+      "examples": [
+        {
+          "envelopeVersion": "1.0",
+          "messageId": "msg_5f1c2a9e3b4d4e5f",
+          "sessionId": "sess_example_01",
+          "deviceId": "dev_example_0001",
+          "traceId": "tr_7a2b7c315d4e4f6a",
+          "issuedAt": "2026-12-09T10:12:00+08:00",
+          "deadlineMs": 10000,
+          "capability": "charging.reserve_slot",
+          "toolVersion": "1.0.0",
+          "params": {
+            "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+            "stationId": "stn_example01",
+            "connectorId": "a2",
+            "startTime": "2026-12-09T11:00:00+08:00",
+            "durationMinutes": 40,
+            "confirmToken": "ct_example_3c81bd"
+          },
+          "clientState": "online"
+        }
+      ]
+    },
+    "error": {
+      "title": "错误结构",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name", "layer", "retryable", "message", "clientAction"],
+      "properties": {
+        "code": { "type": "integer", "minimum": 1001 },
+        "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "layer": { "enum": ["RETRYABLE", "INVALID_INPUT", "UNAVAILABLE", "FATAL"] },
+        "retryable": { "type": "boolean" },
+        "retryAfterMs": { "type": ["integer", "null"], "minimum": 0 },
+        "message": { "type": "string", "minLength": 2 },
+        "clientAction": { "type": "string", "minLength": 2 }
+      },
+      "description": "错误码取自 interfaces/tool-contract/_meta/error-codes.json；2004 与 3003 只用于查单与取消，不出现在错误通道",
+      "examples": [
+        {
+          "code": 3004,
+          "name": "CLOUD_UNREACHABLE",
+          "layer": "UNAVAILABLE",
+          "retryable": true,
+          "retryAfterMs": 2000,
+          "message": "云端不可达，请求未提交",
+          "clientAction": "入本地队列，联网后按 requestId 补发，期间明确告知未成功"
+        }
+      ]
+    },
+    "response": {
+      "title": "响应信封",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelopeVersion",
+        "messageId",
+        "replyTo",
+        "sessionId",
+        "traceId",
+        "status",
+        "code",
+        "serverTime"
+      ],
+      "properties": {
+        "envelopeVersion": { "$ref": "#/$defs/envelopeVersion" },
+        "messageId": { "type": "string", "pattern": "^msg_[0-9a-f]{16,32}$" },
+        "replyTo": {
+          "type": "string",
+          "pattern": "^msg_[0-9a-f]{16,32}$",
+          "description": "对应的请求 messageId，用于配对与去重"
+        },
+        "sessionId": { "type": "string", "pattern": "^sess_[A-Za-z0-9_]{6,40}$" },
+        "traceId": { "type": "string", "pattern": "^tr_[0-9a-f]{16,32}$" },
+        "status": { "enum": ["OK", "ERROR", "UNKNOWN"] },
+        "code": { "type": "integer", "minimum": 0 },
+        "result": { "type": ["object", "null"] },
+        "error": {
+          "oneOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }]
+        },
+        "serverTime": { "type": "string", "format": "date-time" },
+        "nextCheckAfterMs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "status=UNKNOWN 时必填：建议多久后查单。端侧不得据此重发"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "OK" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "code": { "const": 0 },
+              "error": { "type": "null" },
+              "result": { "type": "object" }
+            },
+            "required": ["result"]
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "ERROR" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "code": { "type": "integer", "not": { "const": 0 } },
+              "error": { "type": "object" },
+              "result": { "type": "null" }
+            },
+            "required": ["error"]
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "UNKNOWN" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "code": { "const": 1001 },
+              "error": {
+                "type": "object",
+                "properties": { "code": { "const": 1001 } }
+              },
+              "result": { "type": "null" }
+            },
+            "required": ["error", "nextCheckAfterMs"]
+          }
+        }
+      ],
+      "examples": [
+        {
+          "envelopeVersion": "1.0",
+          "messageId": "msg_8c3d4e5f6a7b8c9d",
+          "replyTo": "msg_5f1c2a9e3b4d4e5f",
+          "sessionId": "sess_example_01",
+          "traceId": "tr_7a2b7c315d4e4f6a",
+          "status": "OK",
+          "code": 0,
+          "result": {
+            "reservationId": "rsv_example001",
+            "status": "confirmed",
+            "expiresAt": "2026-12-09T10:50:00+08:00",
+            "price": { "amount": 4800, "currency": "CNY", "minorUnit": 2 }
+          },
+          "error": null,
+          "serverTime": "2026-12-09T10:12:02+08:00",
+          "nextCheckAfterMs": null
+        },
+        {
+          "envelopeVersion": "1.0",
+          "messageId": "msg_8c3d4e5f6a7b8c9e",
+          "replyTo": "msg_5f1c2a9e3b4d4e60",
+          "sessionId": "sess_example_01",
+          "traceId": "tr_7a2b7c315d4e4f6b",
+          "status": "UNKNOWN",
+          "code": 1001,
+          "result": null,
+          "error": {
+            "code": 1001,
+            "name": "TIMEOUT_UNKNOWN",
+            "layer": "RETRYABLE",
+            "retryable": true,
+            "retryAfterMs": 3000,
+            "message": "预约请求超时，结果未知",
+            "clientAction": "按 requestId 查单，不重复预约"
+          },
+          "serverTime": "2026-12-09T10:12:10+08:00",
+          "nextCheckAfterMs": 3000
+        },
+        {
+          "envelopeVersion": "1.0",
+          "messageId": "msg_9d4e5f6a7b8c9d0e",
+          "replyTo": "msg_6a2b7c315d4e4f60",
+          "sessionId": "sess_example_01",
+          "traceId": "tr_8b3c4d5e6f7a8b9c",
+          "status": "ERROR",
+          "code": 2003,
+          "result": null,
+          "error": {
+            "code": 2003,
+            "name": "CONFIRM_TOKEN_INVALID",
+            "layer": "INVALID_INPUT",
+            "retryable": false,
+            "retryAfterMs": null,
+            "message": "确认令牌与参数不匹配",
+            "clientAction": "重新向用户确认后换新令牌"
+          },
+          "serverTime": "2026-12-09T10:13:00+08:00",
+          "nextCheckAfterMs": null
+        }
+      ]
+    },
+    "operationRecord": {
+      "title": "查单结果",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "capability", "status", "code", "updatedAt"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"
+        },
+        "status": { "enum": ["PENDING", "SUCCEEDED", "FAILED", "UNKNOWN"] },
+        "code": { "type": "integer", "minimum": 0 },
+        "resultDigest": {
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "成功时结果的摘要；端侧无需保存完整结果也能判断两次查单是否一致"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "nextCheckAfterMs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "status=PENDING/UNKNOWN 时必填"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "SUCCEEDED" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "code": { "const": 0 },
+              "resultDigest": { "type": "string" }
+            },
+            "required": ["resultDigest"]
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "FAILED" } }, "required": ["status"] },
+          "then": { "properties": { "code": { "type": "integer", "minimum": 2001 } } }
+        },
+        {
+          "if": {
+            "properties": { "status": { "enum": ["PENDING", "UNKNOWN"] } },
+            "required": ["status"]
+          },
+          "then": { "required": ["nextCheckAfterMs"] }
+        }
+      ],
+      "examples": [
+        {
+          "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+          "capability": "charging.reserve_slot",
+          "status": "UNKNOWN",
+          "code": 1001,
+          "resultDigest": null,
+          "updatedAt": "2026-12-09T10:12:10+08:00",
+          "nextCheckAfterMs": 3000
+        }
+      ]
+    }
+  }
+}

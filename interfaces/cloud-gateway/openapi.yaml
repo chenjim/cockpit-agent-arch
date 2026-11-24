@@ -1,0 +1,226 @@
+openapi: 3.1.0
+info:
+  title: 座舱 Agent 云端网关
+  version: 1.0.0
+  description: |
+    端侧 Agent 与云端之间的唯一入口。所有路径以 /v1/ 开头，破坏性变更升 /v2/。
+    请求与响应使用 envelope.schema.json 定义的信封；查单、工具检索与服务状态是三个配套接口。
+    示例域名与参数均为虚构，不含真实服务地址。
+servers:
+  - url: https://api.example.com
+    description: 示例网关地址，真实地址按车型与区域配置
+tags:
+  - name: invoke
+    description: 能力调用
+  - name: operations
+    description: 按幂等键查单
+  - name: tools
+    description: 工具检索
+  - name: status
+    description: 服务分级与可用性
+paths:
+  /v1/agent/invoke:
+    post:
+      tags: [invoke]
+      operationId: invokeCapability
+      summary: 提交一次能力调用
+      description: |
+        请求信封里的 params 必须符合该 capability 的工具契约。
+        有副作用的能力必填 params.requestId；R2/R3 必填 params.confirmToken。
+        服务端无法在 deadlineMs 内给出确定结果时返回 status=UNKNOWN、code=1001，端侧只能查单。
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './envelope.schema.json#/$defs/request'
+      responses:
+        '200':
+          description: 调用结果。status 为 OK / ERROR / UNKNOWN 之一，HTTP 状态码始终为 200，业务结果看信封
+          content:
+            application/json:
+              schema:
+                $ref: './envelope.schema.json#/$defs/response'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/operations/{requestId}:
+    get:
+      tags: [operations]
+      operationId: getOperation
+      summary: 按幂等键查单
+      description: |
+        超时或断链后唯一的恢复入口。查到不存在返回 2004，端侧才允许重新提交。
+        查单本身失败时返回 RETRYABLE，端侧进入退避重查，不得转为重发。
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 单据当前状态
+          content:
+            application/json:
+              schema:
+                $ref: './envelope.schema.json#/$defs/operationRecord'
+        '404':
+          description: 查无此单，code=2004
+          content:
+            application/json:
+              schema:
+                $ref: './envelope.schema.json#/$defs/response'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/tools/search:
+    post:
+      tags: [tools]
+      operationId: searchTools
+      summary: 按意图检索工具契约
+      description: |
+        端侧不整库注入 schema。车控类由端侧常驻，第三方长尾走本接口召回 5–8 个候选。
+        返回的 version 用于多版本路由；deprecated=true 的版本只保留一个发布周期。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolSearchRequest'
+      responses:
+        '200':
+          description: 候选工具，按 score 降序
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolSearchResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/service-status:
+    get:
+      tags: [status]
+      operationId: getServiceStatus
+      summary: 查询 S0–S3 服务分级与当前可用性
+      description: |
+        端侧按返回结果决定降级路径，而不是让模型自行判断。
+        四个级别必须全部返回；unavailable 时 degradedTo 说明替代路径。
+      responses:
+        '200':
+          description: 分级状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceStatus'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 有副作用的能力必填，取值必须与 params.requestId 相同；两者不一致按 2001 拒绝
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: 统一错误响应，HTTP 状态码只表达传输层结果，业务错误看信封里的 code 与 error
+      content:
+        application/json:
+          schema:
+            $ref: './envelope.schema.json#/$defs/response'
+  schemas:
+    ToolSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [query, limit]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 200
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 8
+          description: 一次最多召回 8 个，避免 schema 注入量失控
+        categories:
+          type: array
+          uniqueItems: true
+          items:
+            enum: [vehicle-control, hmi-native, third-party, cloud-info]
+    ToolSearchResponse:
+      type: object
+      additionalProperties: false
+      required: [candidates]
+      properties:
+        candidates:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, version, category, score, deprecated]
+            properties:
+              name:
+                type: string
+                pattern: '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$'
+              version:
+                type: string
+                pattern: '^\d+\.\d+\.\d+$'
+              category:
+                enum: [vehicle-control, hmi-native, third-party, cloud-info]
+              score:
+                type: number
+                minimum: 0
+                maximum: 1
+              deprecated:
+                type: boolean
+    ServiceStatus:
+      type: object
+      additionalProperties: false
+      required: [serverTime, levels]
+      properties:
+        serverTime:
+          type: string
+          format: date-time
+        levels:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: object
+            additionalProperties: false
+            required: [level, status, degradedTo, retryAfterMs]
+            properties:
+              level:
+                enum: [S0, S1, S2, S3]
+              status:
+                enum: [available, degraded, unavailable]
+              degradedTo:
+                type: [string, 'null']
+                enum: [local, prompt_only, hidden, null]
+              retryAfterMs:
+                type: [integer, 'null']
+                minimum: 0

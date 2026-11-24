@@ -1,0 +1,15 @@
+{
+  "0": { "layer": "SUCCESS", "name": "OK" },
+  "1001": { "layer": "RETRYABLE", "name": "TIMEOUT_UNKNOWN" },
+  "1002": { "layer": "RETRYABLE", "name": "BUSY" },
+  "2001": { "layer": "INVALID_INPUT", "name": "INVALID_ARGUMENT" },
+  "2002": { "layer": "INVALID_INPUT", "name": "NOT_ALLOWED" },
+  "2003": { "layer": "INVALID_INPUT", "name": "CONFIRM_TOKEN_INVALID" },
+  "2004": { "layer": "INVALID_INPUT", "name": "NOT_FOUND_OR_DONE" },
+  "3001": { "layer": "UNAVAILABLE", "name": "VEHICLE_STATE_DENIED" },
+  "3002": { "layer": "UNAVAILABLE", "name": "CAPABILITY_NOT_READY" },
+  "3003": { "layer": "UNAVAILABLE", "name": "ALREADY_DISPATCHED" },
+  "3004": { "layer": "UNAVAILABLE", "name": "CLOUD_UNREACHABLE" },
+  "4001": { "layer": "FATAL", "name": "CONFIG_MISSING" },
+  "4002": { "layer": "FATAL", "name": "EXECUTION_FAILED" }
+}

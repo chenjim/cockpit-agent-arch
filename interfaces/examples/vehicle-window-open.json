@@ -1,0 +1,71 @@
+{
+  "scenario": "车窗开启：R1 写后回读",
+  "steps": [
+    {
+      "kind": "aidl",
+      "interface": "IVehicleControl",
+      "method": "execute",
+      "request": {
+        "requestId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "capability": "vehicle.window.open",
+        "paramsJson": "{\"zone\":\"front_left\",\"positionPercent\":50}",
+        "timeoutMs": 3000,
+        "confirmToken": null
+      }
+    },
+    {
+      "kind": "aidl-callback",
+      "interface": "IVehicleControlCallback",
+      "method": "onResult",
+      "result": {
+        "requestId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "code": 0,
+        "verified": true,
+        "elapsedMs": 412
+      }
+    },
+    {
+      "kind": "audit",
+      "event": {
+        "eventId": "evt_0123456789abcdef",
+        "occurredAt": "2026-12-09T10:00:01+08:00",
+        "monotonicMs": 1234567,
+        "actor": {
+          "userId": "u_example_01",
+          "role": "driver",
+          "appId": "com.chenjim.agent",
+          "callerType": "user_direct",
+          "deviceId": "dev_example_0001"
+        },
+        "sessionId": "sess_example_01",
+        "traceId": "tr_1a2b3c4d5e6f7a8b",
+        "capability": "vehicle.window.open",
+        "paramsDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "paramSummary": {
+          "zone": "front_left",
+          "positionPercent": 50
+        },
+        "confirmLevel": "R1",
+        "decision": {
+          "effect": "allow",
+          "reasonCode": "POLICY_ALLOW",
+          "ruleId": "pr_window_default",
+          "ruleVersion": 3
+        },
+        "result": {
+          "code": 0,
+          "verified": true,
+          "elapsedMs": 412
+        },
+        "degraded": false,
+        "idempotentHit": false,
+        "vehicleState": {
+          "gear": "P",
+          "speedKph": 0
+        },
+        "prevHash": "genesis",
+        "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    }
+  ]
+}

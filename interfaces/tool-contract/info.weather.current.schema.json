@@ -1,0 +1,118 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "info.weather.current",
+  "version": "1.0.0",
+  "category": "cloud-info",
+  "description": "查询指定位置的实时天气，只读无副作用，断网时直接降级提示。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["location"],
+    "properties": {
+      "location": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["latitude", "longitude"],
+        "properties": {
+          "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+          "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+        }
+      },
+      "unit": {
+        "type": "string",
+        "enum": ["celsius", "fahrenheit"],
+        "default": "celsius"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["temperature", "condition", "observedAt", "cached"],
+    "properties": {
+      "temperature": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "unit"],
+        "properties": {
+          "value": { "type": "number" },
+          "unit": { "enum": ["celsius", "fahrenheit"] }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "unit": { "const": "celsius" } },
+              "required": ["unit"]
+            },
+            "then": {
+              "properties": { "value": { "minimum": -90, "maximum": 60 } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "unit": { "const": "fahrenheit" } },
+              "required": ["unit"]
+            },
+            "then": {
+              "properties": { "value": { "minimum": -130, "maximum": 140 } }
+            }
+          }
+        ]
+      },
+      "condition": {
+        "enum": ["clear", "cloudy", "rain", "snow", "fog", "wind"],
+        "description": "归一化天气现象，展示文案由端侧映射"
+      },
+      "observedAt": { "type": "string", "format": "date-time" },
+      "cached": {
+        "type": "boolean",
+        "description": "true 表示返回的是本地缓存，需向用户说明时效"
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R0",
+    "drivingLock": "allow",
+    "timeoutMs": 4000,
+    "idempotent": false,
+    "requiredPermissions": []
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "天气服务响应超时",
+      "retryable": true,
+      "clientAction": "重试一次，仍失败则用缓存并说明时效"
+    },
+    {
+      "code": 2001,
+      "name": "INVALID_ARGUMENT",
+      "layer": "INVALID_INPUT",
+      "message": "坐标越界或单位不支持",
+      "retryable": false,
+      "clientAction": "修正参数或改用当前位置"
+    },
+    {
+      "code": 3004,
+      "name": "CLOUD_UNREACHABLE",
+      "layer": "UNAVAILABLE",
+      "message": "云端不可达",
+      "retryable": true,
+      "clientAction": "返回缓存并标注时间；无缓存则提示断网不可用"
+    }
+  ],
+  "examples": {
+    "input": {
+      "location": { "latitude": 31.2304, "longitude": 121.4737 },
+      "unit": "celsius"
+    },
+    "output": {
+      "temperature": { "value": 12.5, "unit": "celsius" },
+      "condition": "cloudy",
+      "observedAt": "2026-12-03T17:30:00+08:00",
+      "cached": false
+    }
+  }
+}

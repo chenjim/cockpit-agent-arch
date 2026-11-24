@@ -1,0 +1,78 @@
+{
+  "scenario": "地理围栏触发：进入公司围栏后导航，位置不出端",
+  "steps": [
+    {
+      "kind": "aidl",
+      "interface": "ISceneEngine",
+      "method": "registerScene",
+      "definition": {
+        "sceneId": "scene_example_geofence_01",
+        "name": "到公司自动准备导航",
+        "ownerPackage": "com.chenjim.scene.official",
+        "triggerJson": "{\"type\":\"geofence\",\"fenceId\":\"fence_company\",\"event\":\"enter\"}",
+        "conditionJson": "{\"type\":\"time\",\"weekdays\":[1,2,3,4,5],\"start\":\"07:00\",\"end\":\"10:00\"}",
+        "actionJson": "{\"capability\":\"hmi.navigation.set_destination\",\"params\":{\"destination\":{\"name\":\"示例公司\"}}}",
+        "cooldownSeconds": 3600,
+        "priority": 100,
+        "enabled": true
+      }
+    },
+    {
+      "kind": "aidl-callback",
+      "interface": "ISceneListener",
+      "method": "onExecution",
+      "execution": {
+        "executionId": "exec_example_0001",
+        "sceneId": "scene_example_geofence_01",
+        "requestId": "c4d5e6f7-a8b9-4c0d-9e1f-3a4b5c6d7e8f",
+        "triggeredAt": "2026-12-09T08:30:00+08:00",
+        "status": 2,
+        "reasonCode": null,
+        "capability": "hmi.navigation.set_destination"
+      }
+    },
+    {
+      "kind": "audit",
+      "event": {
+        "eventId": "evt_fedcba9876543210",
+        "occurredAt": "2026-12-09T08:30:01+08:00",
+        "monotonicMs": 2234567,
+        "actor": {
+          "userId": "u_example_01",
+          "role": "driver",
+          "appId": "com.chenjim.scene",
+          "callerType": "system_app",
+          "deviceId": "dev_example_0001"
+        },
+        "sessionId": "sess_example_02",
+        "traceId": "tr_2b3c4d5e6f7a8b9c",
+        "capability": "hmi.navigation.set_destination",
+        "paramsDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "paramSummary": {
+          "destinationCity": "上海",
+          "source": "geofence"
+        },
+        "confirmLevel": "R1",
+        "decision": {
+          "effect": "allow",
+          "reasonCode": "POLICY_ALLOW",
+          "ruleId": "pr_navigation_default",
+          "ruleVersion": 2
+        },
+        "result": {
+          "code": 0,
+          "verified": true,
+          "elapsedMs": 268
+        },
+        "degraded": false,
+        "idempotentHit": false,
+        "vehicleState": {
+          "gear": "D",
+          "speedKph": 18
+        },
+        "prevHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    }
+  ]
+}

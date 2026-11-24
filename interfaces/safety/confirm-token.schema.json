@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cockpit-arch:confirm-token:1.0.0",
+  "title": "确认令牌声明",
+  "description": "云端在用户显式确认后签发，绑定调用方、能力与参数摘要，有效期不超过 120 秒且只能使用一次。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tokenId",
+    "subject",
+    "capability",
+    "paramsDigest",
+    "confirmLevel",
+    "issuedAt",
+    "expiresAt",
+    "nonce",
+    "issuer",
+    "sessionId",
+    "vehicleId",
+    "signature"
+  ],
+  "properties": {
+    "tokenId": {
+      "type": "string",
+      "pattern": "^ct_[0-9a-f]{16,32}$",
+      "description": "令牌唯一标识，执行端据此做单次使用去重"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "deviceId"],
+      "description": "令牌绑定的用户与设备，换人换设备即失效",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "deviceId": { "type": "string", "minLength": 8, "maxLength": 64 }
+      }
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$",
+      "description": "与工具契约 name 一致，不允许跨能力复用"
+    },
+    "paramsDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "业务参数经 JCS（RFC 8785）规范化后 UTF-8 字节的 SHA-256。参与摘要的只有工具业务参数：排除 requestId 与 confirmToken，未提供的可选字段不参与，金额按 minorUnit 转最小单位整数。禁止各端自行拼接字符串；摘要不一致按 2003 拒绝"
+    },
+    "confirmLevel": {
+      "enum": ["R2", "R3"],
+      "description": "R0/R1 不需要令牌；R3 额外要求身份校验凭证"
+    },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "签发后不超过 120 秒，与 issuedAt 同时校验"
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$",
+      "description": "一次性随机量，防重放"
+    },
+    "issuer": { "const": "cloud" },
+    "sessionId": { "type": "string", "maxLength": 64 },
+    "vehicleId": { "type": "string", "maxLength": 64 },
+    "identityProof": {
+      "type": ["string", "null"],
+      "maxLength": 512,
+      "description": "R3 必填：指纹、PIN 或人脸校验结果的一次性凭证"
+    },
+    "signature": {
+      "type": "string",
+      "minLength": 16,
+      "description": "JWS EdDSA 紧凑序列化，密钥由头部 kid 标识；执行端离线也持有公钥"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "confirmLevel": { "const": "R3" } }, "required": ["confirmLevel"] },
+      "then": { "required": ["identityProof"] }
+    }
+  ],
+  "examples": [
+    {
+      "tokenId": "ct_7d2a9f3c1e4b5a60",
+      "subject": { "userId": "user_example_01", "deviceId": "dev_example_0001" },
+      "capability": "charging.reserve_slot",
+      "paramsDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "confirmLevel": "R2",
+      "issuedAt": "2026-12-03T18:41:02+08:00",
+      "expiresAt": "2026-12-03T18:43:02+08:00",
+      "nonce": "n_example_9f3c1e4b5a60",
+      "issuer": "cloud",
+      "sessionId": "sess_example_01",
+      "vehicleId": "veh_example_001",
+      "signature": "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUta2V5LTEifQ.example"
+    }
+  ]
+}

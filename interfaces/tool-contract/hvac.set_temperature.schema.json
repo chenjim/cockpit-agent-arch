@@ -1,0 +1,106 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "hvac.set_temperature",
+  "version": "1.0.0",
+  "category": "vehicle-control",
+  "description": "设置指定座位区的空调目标温度，经车控服务写入并回读确认实际温度。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["requestId", "zone", "targetTempC"],
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "端侧生成的幂等键，重试必须复用同一个值"
+      },
+      "zone": {
+        "type": "string",
+        "enum": ["driver", "passenger"],
+        "description": "座位区，与信号白名单 hvac.temperature.* 一一对应"
+      },
+      "targetTempC": {
+        "type": "number",
+        "minimum": 16.0,
+        "maximum": 30.0,
+        "multipleOf": 0.5,
+        "description": "目标温度，摄氏度，步长 0.5"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["verified", "actualTempC", "elapsedMs"],
+    "properties": {
+      "verified": {
+        "const": true,
+        "description": "出参只描述成功结构，此处恒为 true；未确认生效走 1001/4002 错误通道"
+      },
+      "actualTempC": {
+        "type": "number",
+        "minimum": 16.0,
+        "maximum": 30.0,
+        "description": "回读到的实际温度，容差 ±0.5 ℃"
+      },
+      "elapsedMs": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "从提交到回调的耗时"
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R1",
+    "drivingLock": "allow",
+    "timeoutMs": 3000,
+    "idempotent": true,
+    "requiredPermissions": ["vehicle.control.climate"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "等待超时，请求可能已生效",
+      "retryable": true,
+      "clientAction": "回读或查单，确认后再决定是否重试，不直接重发"
+    },
+    {
+      "code": 2001,
+      "name": "INVALID_ARGUMENT",
+      "layer": "INVALID_INPUT",
+      "message": "温度越界或步长不合法",
+      "retryable": false,
+      "clientAction": "修正到 16.0–30.0 ℃ 且为 0.5 的整数倍"
+    },
+    {
+      "code": 3001,
+      "name": "VEHICLE_STATE_DENIED",
+      "layer": "UNAVAILABLE",
+      "message": "车辆状态或空调系统不允许调节该座位区温度",
+      "retryable": false,
+      "clientAction": "说明限制原因，给出可用座位区或替代操作"
+    },
+    {
+      "code": 4002,
+      "name": "EXECUTION_FAILED",
+      "layer": "FATAL",
+      "message": "写入被拒或回读不一致",
+      "retryable": false,
+      "clientAction": "终止并上报，不播报成功"
+    }
+  ],
+  "examples": {
+    "input": {
+      "requestId": "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f",
+      "zone": "driver",
+      "targetTempC": 24.0
+    },
+    "output": {
+      "verified": true,
+      "actualTempC": 24.0,
+      "elapsedMs": 356
+    }
+  }
+}

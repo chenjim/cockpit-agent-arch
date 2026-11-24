@@ -1,0 +1,130 @@
+{
+  "$schema": "./_meta/tool-definition.schema.json",
+  "name": "vehicle.door.unlock",
+  "version": "1.0.0",
+  "category": "vehicle-control",
+  "description": "解锁指定车门。属于 R3 安全能力，必须同时提供身份凭证与确认令牌，经车控服务执行并回读。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["requestId", "zone", "identityProof", "confirmToken"],
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "端侧生成的幂等键，重试必须复用同一个值"
+      },
+      "zone": {
+        "type": "string",
+        "enum": ["all", "driver"],
+        "description": "解锁范围；后排单独解锁不在本期范围"
+      },
+      "identityProof": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "proof"],
+        "properties": {
+          "method": {
+            "enum": ["pin", "biometric", "phone_otp"],
+            "description": "可用因子由车型配置，接口不随车型变"
+          },
+          "proof": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 512,
+            "description": "一次性凭证，只在车端安全服务内校验，不转交云端"
+          }
+        }
+      },
+      "confirmToken": {
+        "type": "string",
+        "pattern": "^ct_[A-Za-z0-9._-]{16,256}$",
+        "description": "云端或本地安全服务签发，绑定 capability 与业务参数摘要"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["verified", "unlocked", "elapsedMs"],
+    "properties": {
+      "verified": {
+        "const": true,
+        "description": "出参只描述成功结构；未确认生效走 1001/4002 错误通道"
+      },
+      "unlocked": {
+        "const": true,
+        "description": "回读确认已解锁"
+      },
+      "elapsedMs": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "policy": {
+    "confirmLevel": "R3",
+    "drivingLock": "deny",
+    "timeoutMs": 5000,
+    "idempotent": true,
+    "requiredPermissions": ["vehicle.control.lock"]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "name": "TIMEOUT_UNKNOWN",
+      "layer": "RETRYABLE",
+      "message": "等待超时，解锁可能已生效",
+      "retryable": true,
+      "clientAction": "先回读门锁状态或查单，确认未解锁后再重试"
+    },
+    {
+      "code": 2002,
+      "name": "NOT_ALLOWED",
+      "layer": "INVALID_INPUT",
+      "message": "当前调用方或座位不具备解锁权限",
+      "retryable": false,
+      "clientAction": "拒绝并说明所需权限，不提示用户反复尝试"
+    },
+    {
+      "code": 2003,
+      "name": "CONFIRM_TOKEN_INVALID",
+      "layer": "INVALID_INPUT",
+      "message": "确认令牌无效、已过期或与参数不匹配",
+      "retryable": false,
+      "clientAction": "重新完成身份校验并申请新令牌"
+    },
+    {
+      "code": 3001,
+      "name": "VEHICLE_STATE_DENIED",
+      "layer": "UNAVAILABLE",
+      "message": "行驶中或车辆状态不允许解锁",
+      "retryable": false,
+      "clientAction": "提示需驻车后操作，不自动重试"
+    },
+    {
+      "code": 4002,
+      "name": "EXECUTION_FAILED",
+      "layer": "FATAL",
+      "message": "解锁指令被拒或回读仍为锁定",
+      "retryable": false,
+      "clientAction": "终止并上报，明确告知用户未解锁"
+    }
+  ],
+  "examples": {
+    "input": {
+      "requestId": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "zone": "driver",
+      "identityProof": {
+        "method": "biometric",
+        "proof": "example-proof-token-0001"
+      },
+      "confirmToken": "ct_example000000000000000000000000"
+    },
+    "output": {
+      "verified": true,
+      "unlocked": true,
+      "elapsedMs": 820
+    }
+  }
+}

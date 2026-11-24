@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cockpit-arch:offline-queue-item:1.0.0",
+  "title": "离线队列条目",
+  "description": "端侧持久化的待补发请求。只存业务参数摘要，不存确认令牌与原始参数；R2/R3 不入队，离线时直接拒绝。结果未知的条目只允许查单，不允许重新提交。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "queueId",
+    "capability",
+    "paramsDigest",
+    "enqueuedAt",
+    "expiresAt",
+    "attempts",
+    "maxAttempts",
+    "state"
+  ],
+  "properties": {
+    "queueId": { "type": "string", "pattern": "^oq_[0-9a-f]{16,32}$" },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"
+    },
+    "paramsDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "与确认令牌相同的 JCS 规范化摘要，用于核对补发时参数未被改写"
+    },
+    "enqueuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "默认入队后 24 小时；过期不静默丢弃，必须提示用户"
+    },
+    "attempts": { "type": "integer", "minimum": 0, "maximum": 2 },
+    "maxAttempts": { "const": 2 },
+    "state": {
+      "enum": ["QUEUED", "SENDING", "UNKNOWN", "DONE", "EXPIRED", "DROPPED"]
+    },
+    "lastErrorCode": { "type": ["integer", "null"], "minimum": 1001 },
+    "nextRetryAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "仅 QUEUED 且 attempts>0 时填写；UNKNOWN 状态只能查单，不得排重试"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "UNKNOWN" } }, "required": ["state"] },
+      "then": {
+        "properties": { "nextRetryAt": { "type": "null" } },
+        "required": ["lastErrorCode"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": { "const": "QUEUED" },
+          "attempts": { "minimum": 1 }
+        },
+        "required": ["state", "attempts"]
+      },
+      "then": { "required": ["nextRetryAt"] }
+    },
+    {
+      "if": { "properties": { "state": { "enum": ["DONE", "EXPIRED", "DROPPED"] } }, "required": ["state"] },
+      "then": { "properties": { "nextRetryAt": { "type": "null" } } }
+    }
+  ],
+  "examples": [
+    {
+      "queueId": "oq_5f1c2a9e3b4d4e5f",
+      "capability": "charging.reserve_slot",
+      "paramsDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "enqueuedAt": "2026-12-09T10:12:10+08:00",
+      "expiresAt": "2026-12-10T10:12:10+08:00",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "state": "UNKNOWN",
+      "lastErrorCode": 1001,
+      "nextRetryAt": null
+    },
+    {
+      "queueId": "oq_6a2b7c315d4e4f6a",
+      "capability": "charging.reserve_slot",
+      "paramsDigest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "enqueuedAt": "2026-12-09T10:20:00+08:00",
+      "expiresAt": "2026-12-10T10:20:00+08:00",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "state": "QUEUED",
+      "lastErrorCode": 3004,
+      "nextRetryAt": "2026-12-09T10:20:02+08:00"
+    }
+  ]
+}
