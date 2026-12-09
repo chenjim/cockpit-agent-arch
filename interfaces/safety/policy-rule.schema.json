@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:policy-rule:1.0.0",
+  "$id": "urn:cockpit-agent-arch:policy-rule:1.0.0",
   "title": "策略规则",
   "description": "策略引擎的原子规则。按 priority 从高到低匹配，命中第一条即返回；全部未命中时默认拒绝。",
   "type": "object",

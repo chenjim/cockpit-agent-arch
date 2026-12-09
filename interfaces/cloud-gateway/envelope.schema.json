@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:end-cloud-envelope:1.0.0",
+  "$id": "urn:cockpit-agent-arch:end-cloud-envelope:1.0.0",
   "title": "端云消息信封",
   "description": "端云之间的统一消息封装。请求与响应共用版本号与追踪字段；业务参数放 params，成功结果放 result，失败只走 error。信封只管传输与追踪，不重复定义工具业务字段。",
   "$defs": {

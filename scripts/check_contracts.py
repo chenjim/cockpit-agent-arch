@@ -10,12 +10,14 @@ import json
 import sys
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parents[1]
 TC = ROOT / "interfaces" / "tool-contract"
 META = TC / "_meta" / "tool-definition.schema.json"
 REGISTRY = TC / "_meta" / "error-codes.json"
+ENVELOPE = ROOT / "interfaces" / "cloud-gateway" / "envelope.schema.json"
+AUDIT = ROOT / "interfaces" / "safety" / "audit-event.schema.json"
 
 SIDE_EFFECT_FIELD = "requestId"
 CONFIRM_FIELD = "confirmToken"
@@ -34,6 +36,12 @@ def schema_errors(validator: Draft202012Validator, data, label: str) -> list[str
         loc = "/".join(str(p) for p in err.absolute_path) or "<root>"
         out.append(f"{label}:{loc} 不符合 Schema：{err.message}")
     return out
+
+
+def defs_validator(schema: dict, name: str) -> Draft202012Validator:
+    """用共享 Schema 的某个 $defs 条目校验场景步骤。"""
+    root = {"$defs": schema["$defs"], "$ref": f"#/$defs/{name}"}
+    return Draft202012Validator(root, format_checker=FormatChecker())
 
 
 def main() -> int:
@@ -98,6 +106,10 @@ def main() -> int:
             problems += schema_errors(validator, doc["examples"][key], f"{rel}#examples.{key}")
 
     names = {p.name.removesuffix(".schema.json") for p in files}
+    contracts = {name: load(TC / f"{name}.schema.json") for name in names}
+    envelope_schema = load(ENVELOPE)
+    audit_schema = load(AUDIT)
+
     ex_dir = ROOT / "interfaces" / "examples"
     for path in sorted(ex_dir.glob("*.json")):
         rel = str(path.relative_to(ROOT))
@@ -119,6 +131,43 @@ def main() -> int:
             problems.append(f"{rel}: 未声明任何 capability")
         for cap in sorted(caps - names):
             problems.append(f"{rel}: capability {cap} 没有同名工具契约")
+
+        # 每个 JSON 步骤按 kind 绑定各自的 Schema；AIDL 步骤没有 JSON 契约，跳过
+        for index, step in enumerate(doc.get("steps", [])):
+            kind = step.get("kind")
+            label = f"{rel}#steps[{index}]"
+            if kind == "cloud-request":
+                envelope = step.get("envelope")
+                problems += schema_errors(
+                    defs_validator(envelope_schema, "request"), envelope, f"{label}.envelope"
+                )
+                cap = envelope.get("capability") if isinstance(envelope, dict) else None
+                if cap in contracts:
+                    problems += schema_errors(
+                        Draft202012Validator(
+                            contracts[cap]["inputSchema"], format_checker=FormatChecker()
+                        ),
+                        envelope.get("params"),
+                        f"{label}.params",
+                    )
+            elif kind == "cloud-response":
+                problems += schema_errors(
+                    defs_validator(envelope_schema, "response"),
+                    step.get("envelope"),
+                    f"{label}.envelope",
+                )
+            elif kind == "cloud-query":
+                problems += schema_errors(
+                    defs_validator(envelope_schema, "operationRecord"),
+                    step.get("response"),
+                    f"{label}.response",
+                )
+            elif kind == "audit":
+                problems += schema_errors(
+                    Draft202012Validator(audit_schema, format_checker=FormatChecker()),
+                    step.get("event"),
+                    f"{label}.event",
+                )
 
     doc = ROOT / "docs" / "05-tool-contract.md"
     text = doc.read_text(encoding="utf-8")

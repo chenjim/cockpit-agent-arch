@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:charging-session:1.0.0",
+  "$id": "urn:cockpit-agent-arch:charging-session:1.0.0",
   "title": "充电交易会话",
   "description": "跨端交易的状态载体。状态只能由编排层按迁移表推进，模型只能查询；history 按 eventSeq 只增不改，乱序事件按 seq 丢弃。迁移规则见 state-machine.md。",
   "type": "object",

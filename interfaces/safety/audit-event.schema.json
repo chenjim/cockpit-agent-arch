@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:audit-event:1.0.0",
+  "$id": "urn:cockpit-agent-arch:audit-event:1.0.0",
   "title": "审计事件",
   "description": "每次可能产生副作用的调用记一条。只记参数摘要与白名单字段，不落原始敏感数据；本地按哈希链串联，定期上传云端副本。",
   "type": "object",

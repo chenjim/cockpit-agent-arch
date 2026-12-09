@@ -59,6 +59,7 @@
       },
       "response": {
         "requestId": "b3c4d5e6-f7a8-4b9c-8d1e-2f3a4b5c6d7e",
+        "capability": "charging.reserve_slot",
         "status": "SUCCEEDED",
         "code": 0,
         "resultDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",

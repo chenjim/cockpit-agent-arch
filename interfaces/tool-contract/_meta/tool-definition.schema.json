@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:tool-definition:1.0.0",
+  "$id": "urn:cockpit-agent-arch:tool-definition:1.0.0",
   "title": "座舱 Agent 工具定义",
   "description": "一个工具一个文件，遵循契约六要素：name / version / inputSchema / outputSchema / policy / errors。",
   "type": "object",

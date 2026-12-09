@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:offline-queue-item:1.0.0",
+  "$id": "urn:cockpit-agent-arch:offline-queue-item:1.0.0",
   "title": "离线队列条目",
   "description": "端侧持久化的待补发请求。只存业务参数摘要，不存确认令牌与原始参数；R2/R3 不入队，离线时直接拒绝。结果未知的条目只允许查单，不允许重新提交。",
   "type": "object",

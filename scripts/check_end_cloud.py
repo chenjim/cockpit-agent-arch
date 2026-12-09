@@ -204,14 +204,17 @@ def check_openapi(problems: list[str]) -> None:
         problems.append(f"{rel}: ServiceStatus.levels 必须固定 4 条")
 
 
-def mermaid_edges(text: str) -> set[tuple[str, str]]:
+def mermaid_edges(text: str) -> set[tuple[str, str, str]]:
+    """迁移边取（起点, 事件, 终点）三元组，事件名参与比对。"""
     edges = set()
-    for m in re.finditer(r"^\s*([A-Z_]+)\s*-->\s*([A-Z_]+)\s*:", text, re.M):
-        edges.add((m.group(1), m.group(2)))
+    for m in re.finditer(
+        r"^\s*([A-Z_]+)\s*-->\s*([A-Z_]+)\s*:\s*([A-Za-z0-9_.]+)", text, re.M
+    ):
+        edges.add((m.group(1), m.group(3), m.group(2)))
     return edges
 
 
-def table_edges(text: str) -> set[tuple[str, str]]:
+def table_edges(text: str) -> set[tuple[str, str, str]]:
     edges = set()
     for line in text.splitlines():
         if not line.strip().startswith("|"):
@@ -219,9 +222,13 @@ def table_edges(text: str) -> set[tuple[str, str]]:
         cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
         if len(cells) < 3:
             continue
-        start, end = cells[0], cells[2]
-        if re.fullmatch(r"[A-Z_]+", start) and re.fullmatch(r"[A-Z_]+", end):
-            edges.add((start, end))
+        start, event, end = cells[0], cells[1], cells[2]
+        if (
+            re.fullmatch(r"[A-Z_]+", start)
+            and re.fullmatch(r"[A-Za-z0-9_.]+", event)
+            and re.fullmatch(r"[A-Z_]+", end)
+        ):
+            edges.add((start, event, end))
     return edges
 
 
@@ -232,7 +239,7 @@ def check_state_machine(session: dict, problems: list[str]) -> None:
         return
 
     diagram_edges = mermaid_edges(STATE_DIAGRAM.read_text(encoding="utf-8"))
-    diagram_states = {s for edge in diagram_edges for s in edge}
+    diagram_states = {s for start, _, end in diagram_edges for s in (start, end)}
     if diagram_states != states:
         problems.append(
             "状态机图与 charging-session.schema.json 状态不一致："

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cockpit-arch:confirm-token:1.0.0",
+  "$id": "urn:cockpit-agent-arch:confirm-token:1.0.0",
   "title": "确认令牌声明",
   "description": "云端在用户显式确认后签发，绑定调用方、能力与参数摘要，有效期不超过 120 秒且只能使用一次。",
   "type": "object",
